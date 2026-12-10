@@ -1151,7 +1151,7 @@ function normalizeThemeMode(value) {
 }
 
 function applyLayoutMode() {
-  const layoutMode = state.ui.layoutMode === "nav" ? "nav" : "single";
+  const layoutMode = state.ui.layoutMode === "single" ? "single" : "nav";
   // A view the user disabled must never stay active, otherwise the app would
   // render a hidden panel with no navigation entry pointing at it.
   state.ui.activeView = validView(state.ui.activeView);
@@ -3065,7 +3065,9 @@ function normalizeUiConfig(rawConfig = {}) {
   const raw = rawConfig && typeof rawConfig === "object" && !Array.isArray(rawConfig) ? rawConfig : {};
   const modules = normalizeModules(raw.modules);
   return {
-    layoutMode: raw.layoutMode === "nav" ? "nav" : "single",
+    // Navigation layout is the first-run default. An explicit saved choice
+    // (including "single") always wins, so existing users keep their layout.
+    layoutMode: raw.layoutMode === "single" ? "single" : "nav",
     activeView: validView(raw.activeView, modules),
     themeMode: normalizeThemeMode(raw.themeMode),
     modules,

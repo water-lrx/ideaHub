@@ -27,7 +27,7 @@ IdeaHub is designed for private personal knowledge work. Data stays on the local
 - **Self-healing index**: when a brief is moved, renamed, or deleted, its index entry is marked **source file missing** and dropped from the pending queue instead of blocking analysis; re-match files or clean up the list from inside Research Radar.
 - **Manual correction**: move existing records between categories without calling the model again.
 - **Bulk deletion**: select multiple records, select all visible records, and delete in one action.
-- **Layout modes**: choose between a full single-page layout and a navigation layout with separate sections.
+- **Layout modes**: choose between a navigation layout with separate sections (the default for new installs) and a full single-page layout.
 - **Theme switching**: use light mode, dark mode, or follow the operating-system theme.
 - **Per-provider credentials**: each model provider keeps its own API key instead of sharing one global key.
 - **Local runtime logs**: inspect errors, warnings, and status information in the app; common API-key and authorization fields are redacted.
@@ -341,7 +341,7 @@ If it does not load, check that your firewall allows port 5173 (macOS: System Se
 
 ### Interface adaptation
 
-Every control has a tap target of at least 44px, form fields use a 16px font so Android does not zoom on focus, and notch/gesture-bar `safe-area` insets are respected. On narrow screens, **single-page mode** is recommended; switch to **navigation mode** if you prefer switching modules from the top bar.
+Every control has a tap target of at least 44px, form fields use a 16px font so Android does not zoom on focus, and notch/gesture-bar `safe-area` insets are respected. On narrow screens the navigation layout collapses into a compact, horizontally scrollable bar at the top; switch to **single-page mode** in Settings if you prefer to scroll through every module on one page.
 
 ### HTTP and the Service Worker
 

@@ -172,7 +172,7 @@ function normalizeUiConfig(ui = {}) {
     }
   }
   return {
-    layoutMode: ["single", "nav"].includes(source.layoutMode) ? source.layoutMode : "single",
+    layoutMode: ["single", "nav"].includes(source.layoutMode) ? source.layoutMode : "nav",
     themeMode: ["system", "light", "dark"].includes(source.themeMode) ? source.themeMode : "system",
     activeView: typeof source.activeView === "string" ? source.activeView.slice(0, 40) : "capture",
     modules,
@@ -182,7 +182,7 @@ function normalizeUiConfig(ui = {}) {
 function readUiConfig() {
   fs.mkdirSync(dataDir(), { recursive: true });
   // An empty object means "never saved yet": the renderer must keep its own
-  // localStorage defaults instead of forcing single-page mode on first run.
+  // localStorage defaults instead of forcing a layout on first run.
   if (!fs.existsSync(uiConfigFile())) return {};
   try {
     return normalizeUiConfig(JSON.parse(fs.readFileSync(uiConfigFile(), "utf8") || "{}"));
