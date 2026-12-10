@@ -60,7 +60,7 @@ IdeaHub 以桌面文件夹包和安卓 APK 的形式发布，所以更新方式�
 
 1. 打开 **设置 → 关于与更新**。
 2. 当前版本会显示在「检查更新」按钮旁边。
-3. 应用会请求 `https://api.github.com/repos/water-lrx/ideaHub/releases/latest`，把返回的 tag（例如 `v0.3.9`）与当前版本比较，然后提示「已是最新版本」，或展示发布时间、更新说明和下载链接。
+3. 应用会请求 `https://api.github.com/repos/water-lrx/ideaHub/releases/latest`，把返回的 tag（例如 `v0.4.0`）与当前版本比较，然后提示「已是最新版本」，或展示发布时间、更新说明和下载链接。
 
 检查只读取 GitHub 公开的发布信息，不会上传本地内容、API Key 或使用数据。桌面版版本号来自 `app.getVersion()`，安卓版来自 `npm run build:www` 写入的 `app-version` meta 标签，浏览器版直接读取同一个标签。检查是手动触发的，需要联网；GitHub 无法访问或被限流时，弹窗会给出提示并保留 Releases 页面入口，方便手动下载。
 

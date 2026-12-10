@@ -60,7 +60,7 @@ IdeaHub ships as downloadable desktop folders and an Android APK, so an update m
 
 1. Open **Settings → 关于与更新**.
 2. The current version is shown next to a **Check for Updates** button.
-3. The app requests `https://api.github.com/repos/water-lrx/ideaHub/releases/latest`, compares that tag (for example `v0.3.9`) with the running version, and either confirms you are up to date or shows the release date, release notes, and a download link.
+3. The app requests `https://api.github.com/repos/water-lrx/ideaHub/releases/latest`, compares that tag (for example `v0.4.0`) with the running version, and either confirms you are up to date or shows the release date, release notes, and a download link.
 
 Only public release metadata is requested — no local content, API keys, or usage data are uploaded. The desktop version comes from `app.getVersion()`, the Android version from the `app-version` meta tag injected by `npm run build:www`, and browser builds read the same meta tag directly. The check is manual and needs a working connection; when GitHub is offline or rate limiting, the dialog says so and links to the Releases page for a manual download.
 
