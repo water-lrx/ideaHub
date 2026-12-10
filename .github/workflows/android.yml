@@ -224,6 +224,12 @@ jobs:
         uses: softprops/action-gh-release@v2
         with:
           files: out/*.apk
+          # release.yml also publishes on the same tag and either workflow can
+          # finish first. Appending keeps the generated changelog instead of
+          # replacing the whole release body with the Android notes; when this
+          # workflow creates the release first, release.yml appends its notes
+          # to this body instead.
+          append_body: true
           body: |
             ## Android 版安装说明
 
