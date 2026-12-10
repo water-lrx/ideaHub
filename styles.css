@@ -4875,6 +4875,124 @@ body.layout-nav[data-active-view="overview"] .overview-detail-grid {
   font-size: 10.5px;
 }
 
+/* About / update check in the settings dialog */
+.update-panel {
+  display: grid;
+  gap: 10px;
+}
+
+.update-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.update-version {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+}
+
+.update-version span {
+  color: var(--muted);
+  font-size: 11px;
+}
+
+.update-version strong {
+  color: var(--ink);
+  font-size: 15px;
+  font-weight: 720;
+  font-variant-numeric: tabular-nums;
+}
+
+.update-panel .secondary-button {
+  flex: 0 0 auto;
+}
+
+.update-result {
+  display: grid;
+  gap: 8px;
+  border: 1px solid var(--line);
+  border-radius: 7px;
+  background: var(--surface-2);
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1.55;
+  padding: 12px 14px;
+}
+
+.update-result p {
+  margin: 0;
+}
+
+.update-result strong {
+  color: var(--ink);
+  font-weight: 720;
+}
+
+.update-result.state-available {
+  border-color: #b8d8ca;
+  background: #f5fbf7;
+}
+
+.update-result.state-error {
+  border-color: #e4b5bc;
+  background: #fff7f7;
+}
+
+:root[data-theme="dark"] .update-result.state-available,
+:root[data-theme="dark"] .update-result.state-error {
+  border-color: var(--line-strong);
+  background: var(--surface);
+}
+
+.update-result .update-meta {
+  color: var(--muted);
+  font-size: 11px;
+}
+
+.update-notes {
+  max-height: 180px;
+  overflow-y: auto;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--surface);
+  color: var(--ink-soft);
+  font-size: 11.5px;
+  line-height: 1.6;
+  overflow-wrap: anywhere;
+  padding: 8px 10px;
+  white-space: pre-wrap;
+}
+
+.update-download {
+  justify-self: start;
+  border: 1px solid var(--line-strong);
+  border-radius: 6px;
+  background: var(--surface);
+  color: var(--green-strong);
+  font-size: 11.5px;
+  font-weight: 680;
+  padding: 6px 10px;
+  text-decoration: none;
+}
+
+.update-download:hover {
+  border-color: var(--green);
+}
+
+.update-footnote {
+  margin: 0;
+  color: var(--muted);
+  font-size: 10.5px;
+}
+
+.update-footnote a {
+  color: var(--green-strong);
+}
+
 .model-test-result {
   margin: 18px 22px 22px;
   border-color: var(--line);

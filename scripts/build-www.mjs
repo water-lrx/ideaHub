@@ -7,7 +7,7 @@
  * standalone app needs — and deliberately leaves out `data/` and `server.py`,
  * which are personal data and the local HTTP service.
  */
-import { cpSync, mkdirSync, rmSync, existsSync } from "node:fs";
+import { cpSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -32,6 +32,21 @@ for (const dir of DIRS) {
   cpSync(from, resolve(outDir, dir), { recursive: true });
 }
 
+// Keep the standalone build's version label in sync with package.json, so the
+// in-app update check compares against the version that was actually packaged.
+const { version } = JSON.parse(readFileSync(resolve(root, "package.json"), "utf8"));
+const builtIndex = resolve(outDir, "index.html");
+const html = readFileSync(builtIndex, "utf8");
+const versionMetaPattern = /(<meta\s+name="app-version"\s+content=")[^"]*(")/;
+if (!versionMetaPattern.test(html)) {
+  throw new Error("index.html 缺少 app-version meta 标签，无法写入版本号");
+}
+const versionedHtml = html.replace(
+  versionMetaPattern,
+  (_match, prefix, suffix) => `${prefix}${String(version || "").trim()}${suffix}`,
+);
+writeFileSync(builtIndex, versionedHtml, "utf8");
+
 // sw.js is intentionally excluded: a Service Worker adds nothing inside a
 // Capacitor WebView (assets are already local) and complicates cache busting.
-console.log(`www/ 已生成 -> ${outDir}`);
+console.log(`www/ 已生成 -> ${outDir}（v${version}）`);

@@ -4,6 +4,7 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
     <meta name="theme-color" content="#23674c" />
+    <meta name="app-version" content="0.3.8" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-title" content="IdeaHub" />
     <meta name="apple-mobile-web-app-status-bar-style" content="default" />
@@ -595,6 +596,27 @@
               <div><h3>功能模块</h3><p>只保留你需要的模块，隐藏其余入口</p></div>
             </div>
             <div class="module-toggle-list" id="moduleToggleList"></div>
+          </div>
+          <div class="settings-section settings-about">
+            <div class="settings-section-head">
+              <span aria-hidden="true">04</span>
+              <div><h3>关于与更新</h3><p>查看当前版本并检查 GitHub 上的最新发布</p></div>
+            </div>
+            <div class="update-panel">
+              <div class="update-row">
+                <div class="update-version">
+                  <span>当前版本</span>
+                  <strong id="appVersionLabel">-</strong>
+                </div>
+                <button id="checkUpdateBtn" class="secondary-button" type="button">检查更新</button>
+              </div>
+              <div id="updateResult" class="update-result" aria-live="polite">
+                <p>点击「检查更新」查询 GitHub 上的最新版本。检查只读取公开的发布信息，不会上传任何本地数据。</p>
+              </div>
+              <p class="update-footnote">
+                <a id="releasesLink" href="https://github.com/water-lrx/ideaHub/releases" target="_blank" rel="noopener noreferrer">打开 GitHub Releases 页面</a>
+              </p>
+            </div>
           </div>
           <div class="model-actions">
             <button id="saveConfigBtn" class="secondary-button" type="button">保存配置</button>

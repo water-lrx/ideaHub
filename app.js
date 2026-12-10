@@ -7,6 +7,13 @@ const MAX_LOG_ENTRIES = 300;
 const COMMIT_BATCH_SIZE = 4;
 const SYSTEM_DARK_QUERY = window.matchMedia?.("(prefers-color-scheme: dark)");
 
+/* Update check: compare the running version with the newest GitHub Release. */
+const GITHUB_REPO = "water-lrx/ideaHub";
+const RELEASES_PAGE_URL = `https://github.com/${GITHUB_REPO}/releases`;
+const LATEST_RELEASE_API_URL = `https://api.github.com/repos/${GITHUB_REPO}/releases/latest`;
+const UPDATE_CHECK_TIMEOUT = 15000;
+const APP_VERSION_FALLBACK = document.querySelector('meta[name="app-version"]')?.content?.trim() || "0.0.0";
+
 /**
  * crypto.randomUUID only exists in secure contexts. Opening the PWA over plain
  * HTTP on a LAN address (the normal way to reach IdeaHub from an Android phone)
@@ -221,6 +228,16 @@ const state = {
   lastReportFilename: "",
   logs: loadLogs(),
   logLevelFilter: "all",
+  appVersion: APP_VERSION_FALLBACK,
+  update: {
+    status: "idle",
+    latestVersion: "",
+    publishedAt: "",
+    notes: "",
+    releaseUrl: "",
+    error: "",
+    checkedAt: "",
+  },
   installPrompt: null,
   calendarDate: startOfMonth(new Date()),
   selectedDate: "",
@@ -261,6 +278,10 @@ const els = {
   layoutModeSelect: document.querySelector("#layoutModeSelect"),
   moduleToggleList: document.querySelector("#moduleToggleList"),
   themeModeSelect: document.querySelector("#themeModeSelect"),
+  appVersionLabel: document.querySelector("#appVersionLabel"),
+  checkUpdateBtn: document.querySelector("#checkUpdateBtn"),
+  updateResult: document.querySelector("#updateResult"),
+  releasesLink: document.querySelector("#releasesLink"),
   saveConfigBtn: document.querySelector("#saveConfigBtn"),
   testModelBtn: document.querySelector("#testModelBtn"),
   modelTestResult: document.querySelector("#modelTestResult"),
@@ -390,9 +411,20 @@ async function bootstrapData() {
   }
   try {
     const health = await apiGet("/api/health");
-    if (health.desktop && health.config) {
-      state.config = normalizeConfig(health.config);
-      persistConfig();
+    if (health.version) state.appVersion = normalizeVersion(health.version);
+    if (health.desktop) {
+      // The desktop window is served from a random 127.0.0.1 port on every
+      // launch, so its localStorage belongs to a brand-new origin and cannot
+      // hold preferences between restarts. Restore them from the app data
+      // directory before the first render, then keep both stores in sync.
+      if (health.config) {
+        state.config = normalizeConfig(health.config);
+        persistConfig();
+      }
+      if (health.ui && typeof health.ui === "object" && Object.keys(health.ui).length) {
+        state.ui = normalizeUiConfig(health.ui);
+        persistUiConfig({ syncBackend: false });
+      }
       hydrateConfigForm();
     }
     state.backend = {
@@ -495,6 +527,7 @@ function bindEvents() {
     if (state.ui.layoutMode !== "nav") state.ui.activeView = "capture";
     persistConfig();
     persistUiConfig();
+    await flushUiConfigSync();
     await saveBackendConfig();
     hydrateConfigForm();
     render();
@@ -692,6 +725,7 @@ function bindEvents() {
     drawChart();
   });
   els.modelSettingsBtn.addEventListener("click", openModelModal);
+  els.checkUpdateBtn?.addEventListener("click", checkForUpdates);
   els.modelModalCloseBtn.addEventListener("click", closeModelModal);
   els.modelModal.addEventListener("click", (event) => {
     if (event.target.matches("[data-model-close]")) closeModelModal();
@@ -701,6 +735,7 @@ function bindEvents() {
     els.quitAppBtn.addEventListener("click", async () => {
       if (!window.ideahubDesktop?.quitApp) return;
       showToast("正在退出 IdeaHub");
+      await flushUiConfigSync();
       await window.ideahubDesktop.quitApp();
     });
   }
@@ -2362,6 +2397,7 @@ function closeDetailModal() {
 
 function openModelModal() {
   hydrateConfigForm();
+  renderUpdatePanel();
   els.modelModal.classList.add("open");
   els.modelModal.setAttribute("aria-hidden", "false");
   document.body.classList.add("modal-open");
@@ -2373,6 +2409,198 @@ function closeModelModal() {
   els.modelModal.setAttribute("aria-hidden", "true");
   if (!els.detailModal.classList.contains("open")) {
     document.body.classList.remove("modal-open");
+  }
+}
+
+/** Strip a leading "v" so tags like v0.3.8 and plain versions compare the same. */
+function normalizeVersion(value) {
+  return String(value || "").trim().replace(/^v/i, "");
+}
+
+function parseVersion(value) {
+  const cleaned = normalizeVersion(value).split("+")[0];
+  const [core, ...prereleaseParts] = cleaned.split("-");
+  const numbers = core.split(".").map((part) => {
+    const parsed = Number.parseInt(part, 10);
+    return Number.isFinite(parsed) ? parsed : 0;
+  });
+  return { numbers, prerelease: prereleaseParts.join("-") };
+}
+
+/** Semver-ish comparison that tolerates uneven segments and prerelease tags. */
+function compareVersions(left, right) {
+  const a = parseVersion(left);
+  const b = parseVersion(right);
+  const length = Math.max(a.numbers.length, b.numbers.length);
+  for (let index = 0; index < length; index += 1) {
+    const difference = (a.numbers[index] || 0) - (b.numbers[index] || 0);
+    if (difference !== 0) return difference > 0 ? 1 : -1;
+  }
+  if (a.prerelease === b.prerelease) return 0;
+  if (!a.prerelease) return 1;
+  if (!b.prerelease) return -1;
+  return a.prerelease.localeCompare(b.prerelease, "en", { numeric: true }) > 0 ? 1 : -1;
+}
+
+function currentAppVersion() {
+  return normalizeVersion(state.appVersion) || "0.0.0";
+}
+
+function formatUpdateDate(value) {
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return "";
+  return new Intl.DateTimeFormat("zh-CN", { year: "numeric", month: "2-digit", day: "2-digit" }).format(date);
+}
+
+function renderUpdatePanel() {
+  if (!els.updateResult) return;
+  const version = currentAppVersion();
+  if (els.appVersionLabel) els.appVersionLabel.textContent = `v${version}`;
+  if (els.releasesLink) els.releasesLink.href = RELEASES_PAGE_URL;
+  const update = state.update;
+  els.updateResult.className = `update-result state-${update.status || "idle"}`;
+
+  if (update.status === "checking") {
+    els.updateResult.innerHTML = "<p>正在从 GitHub 获取最新版本…</p>";
+    return;
+  }
+  if (update.status === "latest") {
+    const checkedAt = formatUpdateDate(update.checkedAt);
+    els.updateResult.innerHTML = `
+      <p><strong>已是最新版本</strong>${update.latestVersion ? ` v${escapeHtml(update.latestVersion)}` : ""}</p>
+      ${checkedAt ? `<p class="update-meta">检查时间：${escapeHtml(checkedAt)}</p>` : ""}
+    `;
+    return;
+  }
+  if (update.status === "ahead") {
+    const checkedAt = formatUpdateDate(update.checkedAt);
+    els.updateResult.innerHTML = `
+      <p><strong>当前版本高于线上最新版本</strong></p>
+      <p class="update-meta">本地 v${escapeHtml(version)}，线上 v${escapeHtml(update.latestVersion)}${checkedAt ? ` · 检查时间：${escapeHtml(checkedAt)}` : ""}</p>
+    `;
+    return;
+  }
+  if (update.status === "available") {
+    const published = formatUpdateDate(update.publishedAt);
+    const metaParts = [`当前版本 v${version}`];
+    if (published) metaParts.push(`发布时间：${published}`);
+    const notes = update.notes ? `<div class="update-notes">${escapeHtml(update.notes)}</div>` : "";
+    const download = update.releaseUrl
+      ? `<a class="update-download" href="${escapeHtml(update.releaseUrl)}" target="_blank" rel="noopener noreferrer">前往下载 v${escapeHtml(update.latestVersion)}</a>`
+      : "";
+    els.updateResult.innerHTML = `
+      <p><strong>发现新版本 v${escapeHtml(update.latestVersion)}</strong></p>
+      <p class="update-meta">${escapeHtml(metaParts.join(" · "))}</p>
+      ${notes}
+      ${download}
+    `;
+    return;
+  }
+  if (update.status === "error") {
+    els.updateResult.innerHTML = `
+      <p><strong>暂时无法检查更新</strong></p>
+      <p class="update-meta">${escapeHtml(update.error || "未知错误")}</p>
+    `;
+    return;
+  }
+  els.updateResult.innerHTML = "<p>点击「检查更新」查询 GitHub 上的最新版本。检查只读取公开的发布信息，不会上传任何本地数据。</p>";
+}
+
+async function fetchLatestRelease() {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), UPDATE_CHECK_TIMEOUT);
+  try {
+    const response = await fetch(LATEST_RELEASE_API_URL, {
+      headers: { Accept: "application/vnd.github+json" },
+      signal: controller.signal,
+    });
+    if (response.status === 404) throw new Error("GitHub 上还没有正式发布版本");
+    if (response.status === 403 || response.status === 429) throw new Error("GitHub 接口请求过于频繁，请稍后再试");
+    if (!response.ok) throw new Error(`GitHub 返回 HTTP ${response.status}`);
+    return await response.json();
+  } catch (error) {
+    if (error?.name === "AbortError") throw new Error("请求超时，请检查网络后重试");
+    if (error instanceof TypeError) throw new Error("无法连接 GitHub，请检查网络或代理后重试");
+    throw error;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+/** Release bodies are Markdown; strip the noisiest syntax for readable notes. */
+function formatReleaseNotes(value) {
+  return String(value || "")
+    .replace(/\r\n/g, "\n")
+    .replace(/<!--[\s\S]*?-->/g, "")
+    .replace(/^#{1,6}\s+/gm, "")
+    .replace(/\*\*([^*]+)\*\*/g, "$1")
+    .replace(/__([^_]+)__/g, "$1")
+    .replace(/`([^`]+)`/g, "$1")
+    .replace(/\[([^\]]+)\]\((https?:\/\/[^)\s]+)\)/g, "$1（$2）")
+    .replace(/^\s*[-*+]\s+/gm, "· ")
+    .replace(/^\s*>\s?/gm, "")
+    .trim();
+}
+
+function releaseInfoFromPayload(release) {
+  const rawTag = String(release?.tag_name || "");
+  const latestVersion = normalizeVersion(rawTag);
+  const releaseUrl = rawTag
+    ? `https://github.com/${GITHUB_REPO}/releases/tag/${encodeURIComponent(rawTag)}`
+    : RELEASES_PAGE_URL;
+  return {
+    latestVersion,
+    publishedAt: String(release?.published_at || ""),
+    notes: trimText(formatReleaseNotes(release?.body), 1200),
+    releaseUrl,
+  };
+}
+
+async function checkForUpdates() {
+  if (state.update.status === "checking") return;
+  if (navigator.onLine === false) {
+    state.update = { ...state.update, status: "error", error: "当前处于离线状态，请联网后再试", checkedAt: new Date().toISOString() };
+    renderUpdatePanel();
+    return;
+  }
+  state.update = { ...state.update, status: "checking", error: "" };
+  renderUpdatePanel();
+  if (els.checkUpdateBtn) {
+    els.checkUpdateBtn.disabled = true;
+    els.checkUpdateBtn.textContent = "检查中…";
+  }
+  try {
+    const info = releaseInfoFromPayload(await fetchLatestRelease());
+    if (!info.latestVersion) throw new Error("GitHub 返回的版本号无法识别");
+    const comparison = compareVersions(currentAppVersion(), info.latestVersion);
+    state.update = {
+      status: comparison < 0 ? "available" : comparison > 0 ? "ahead" : "latest",
+      ...info,
+      error: "",
+      checkedAt: new Date().toISOString(),
+    };
+    const toast =
+      comparison < 0
+        ? `发现新版本 v${info.latestVersion}`
+        : comparison > 0
+          ? `当前版本 v${currentAppVersion()} 高于线上最新版本 v${info.latestVersion}`
+          : `已是最新版本 v${currentAppVersion()}`;
+    showToast(toast);
+  } catch (error) {
+    console.warn("检查更新失败", error);
+    recordLog("warn", "检查更新", "检查更新失败", error?.message || String(error || "未知错误"));
+    state.update = {
+      ...state.update,
+      status: "error",
+      error: error?.message || "未知错误，请稍后重试",
+      checkedAt: new Date().toISOString(),
+    };
+  } finally {
+    if (els.checkUpdateBtn) {
+      els.checkUpdateBtn.disabled = false;
+      els.checkUpdateBtn.textContent = "检查更新";
+    }
+    renderUpdatePanel();
   }
 }
 
@@ -2638,11 +2866,7 @@ async function importData(event) {
       hydrateConfigForm();
     }
     if (payload.ui) {
-      state.ui = {
-        layoutMode: payload.ui.layoutMode === "nav" ? "nav" : "single",
-        activeView: validView(payload.ui.activeView),
-        themeMode: normalizeThemeMode(payload.ui.themeMode),
-      };
+      state.ui = normalizeUiConfig(payload.ui);
       persistUiConfig();
     }
     if (payload.research && state.backend.researchSupported) {
@@ -2830,18 +3054,22 @@ function persistConfig() {
 
 function loadUiConfig() {
   try {
-    const saved = JSON.parse(localStorage.getItem(UI_CONFIG_KEY) || "{}");
-    const modules = normalizeModules(saved.modules);
-    return {
-      layoutMode: saved.layoutMode === "nav" ? "nav" : "single",
-      activeView: validView(saved.activeView, modules),
-      themeMode: normalizeThemeMode(saved.themeMode),
-      modules,
-    };
+    return normalizeUiConfig(JSON.parse(localStorage.getItem(UI_CONFIG_KEY) || "{}"));
   } catch (error) {
     console.warn("Failed to load UI config", error);
-    return { layoutMode: "single", activeView: "capture", themeMode: "system", modules: defaultModules() };
+    return normalizeUiConfig({});
   }
+}
+
+function normalizeUiConfig(rawConfig = {}) {
+  const raw = rawConfig && typeof rawConfig === "object" && !Array.isArray(rawConfig) ? rawConfig : {};
+  const modules = normalizeModules(raw.modules);
+  return {
+    layoutMode: raw.layoutMode === "nav" ? "nav" : "single",
+    activeView: validView(raw.activeView, modules),
+    themeMode: normalizeThemeMode(raw.themeMode),
+    modules,
+  };
 }
 
 function defaultModules() {
@@ -3041,8 +3269,35 @@ function formatLogTime(value) {
   }).format(new Date(value));
 }
 
-function persistUiConfig() {
-  localStorage.setItem(UI_CONFIG_KEY, JSON.stringify(state.ui));
+function persistUiConfig(options = {}) {
+  try {
+    localStorage.setItem(UI_CONFIG_KEY, JSON.stringify(state.ui));
+  } catch (error) {
+    console.warn("Failed to persist UI config", error);
+  }
+  if (options.syncBackend !== false) syncUiConfigToBackend();
+}
+
+/**
+ * Desktop only: localStorage is thrown away with the random local port on every
+ * launch, so mirror the preferences into the app data directory as well.
+ */
+let uiConfigSyncChain = Promise.resolve();
+
+function syncUiConfigToBackend() {
+  if (!state.backend.available || !window.ideahubDesktop?.isDesktop) return;
+  // Snapshot now so a slow in-flight request cannot overwrite a newer change.
+  const snapshot = JSON.parse(JSON.stringify(state.ui));
+  uiConfigSyncChain = uiConfigSyncChain
+    .then(() => apiPost("/api/ui", { ui: snapshot }))
+    .catch((error) => {
+      console.warn("Failed to persist desktop UI config", error);
+    });
+}
+
+/** Wait for pending desktop writes (used before quitting the app). */
+async function flushUiConfigSync() {
+  await uiConfigSyncChain;
 }
 
 async function apiGet(path) {

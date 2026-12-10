@@ -35,6 +35,7 @@ IdeaHub 面向个人知识管理和隐私场景设计。默认情况下，数据
 - **安卓独立安装包**：可打包成 APK 直接发给别人，无需服务器、无需登录；每人数据存在自己手机上，API Key 各自填写。
 - **PWA 支持**：可在支持的浏览器中安装，也支持 `/?focus=capture` 等快捷入口。
 - **桌面应用**：Electron 桌面壳，默认只监听本机，并提供退出按钮，退出后不会继续留在后台运行。
+- **检查更新**：在 **设置 → 关于与更新** 中对比当前版本与 GitHub 最新 Release，有新版本时可直接打开下载页面。
 - **导入导出**：通过 JSON 迁移文件备份或迁移数据；导出文件不会包含 API Key。
 
 ## 模块化开关
@@ -51,7 +52,17 @@ IdeaHub 的每个一级功能都是一个独立模块，可以在 **设置 → �
 | 分类看板 | 按分类和状态浏览全部条目 |
 | 运行日志 | 查看应用运行与错误记录 |
 
-隐藏模块后，它的导航入口不再显示，对应的界面区块也会一起隐藏；如果当前正停留在被隐藏的模块上，会自动回到收集箱。开关状态保存在本机浏览器（`localStorage` 的 `ideahub.ui.v1`），不影响其他设备，也不会修改或删除任何数据——重新打开即可恢复。收集箱作为应用入口始终保留，避免把自己锁在外面。
+隐藏模块后，它的导航入口不再显示，对应的界面区块也会一起隐藏；如果当前正停留在被隐藏的模块上，会自动回到收集箱。开关状态保存在本机（`localStorage` 的 `ideahub.ui.v1`；桌面版还会同步到应用数据目录的 `ui.json`，因此重启后不会丢失），不影响其他设备，也不会修改或删除任何数据——重新打开即可恢复。收集箱作为应用入口始终保留，避免把自己锁在外面。
+
+## 检查更新
+
+IdeaHub 以桌面文件夹包和安卓 APK 的形式发布，所以更新方式是下载新版本，而不是在后台静默替换应用。想确认是否有新版本：
+
+1. 打开 **设置 → 关于与更新**。
+2. 当前版本会显示在「检查更新」按钮旁边。
+3. 应用会请求 `https://api.github.com/repos/water-lrx/ideaHub/releases/latest`，把返回的 tag（例如 `v0.3.9`）与当前版本比较，然后提示「已是最新版本」，或展示发布时间、更新说明和下载链接。
+
+检查只读取 GitHub 公开的发布信息，不会上传本地内容、API Key 或使用数据。桌面版版本号来自 `app.getVersion()`，安卓版来自 `npm run build:www` 写入的 `app-version` meta 标签，浏览器版直接读取同一个标签。检查是手动触发的，需要联网；GitHub 无法访问或被限流时，弹窗会给出提示并保留 Releases 页面入口，方便手动下载。
 
 ## 隐私模型
 
@@ -118,7 +129,7 @@ npm run desktop
 - Windows：`%APPDATA%\IdeaHub\data\items.json`
 - Linux：`~/.config/IdeaHub/data/items.json`
 
-同一目录下的 `staged.json`、`research.json`、`config.json` 和 `logs.json` 分别保存缓冲区、研究雷达、模型配置和本地日志。
+同一目录下的 `staged.json`、`research.json`、`config.json`、`ui.json` 和 `logs.json` 分别保存缓冲区、研究雷达、模型配置、界面偏好和本地日志。
 
 ## 研究雷达
 
@@ -406,6 +417,8 @@ Python 服务提供以下接口：
 `GET /api/research` 返回索引前会先核对文件是否仍然存在，因此消失的文件会立即显示为 `missing`，不会一直占用待分析列表。
 
 `POST /api/research/clear` 接受 `{"scope": "missing" | "pending" | "analyzed" | "failed" | "all"}`，默认 `missing`，返回 `{"research": ..., "removed": n, "scope": ...}`。
+
+Electron 桌面壳会用自己的本地服务提供同样的接口，并额外通过 `GET /api/ui` 和 `POST /api/ui` 读写 `ui.json` 来持久化界面偏好。桌面版的 `GET /api/health` 还会返回 `version`（来自 `app.getVersion()`）和已保存的 `ui`，前端在首次渲染前用它们恢复布局模式、主题和模块开关。Python 服务在 `package.json` 存在时会返回其中的版本号。
 
 ## 项目结构
 

@@ -75,6 +75,10 @@ function logFile() {
   return path.join(dataDir(), "logs.json");
 }
 
+function uiConfigFile() {
+  return path.join(dataDir(), "ui.json");
+}
+
 function researchFile() {
   return path.join(dataDir(), "research.json");
 }
@@ -150,6 +154,53 @@ function writeConfig(config = {}) {
   fs.mkdirSync(dataDir(), { recursive: true });
   const saved = normalizeConfig(config);
   fs.writeFileSync(configFile(), JSON.stringify(saved, null, 2), "utf8");
+  return saved;
+}
+
+/**
+ * The desktop window is served from a random 127.0.0.1 port on every launch, so
+ * localStorage belongs to a different origin each time and cannot hold user
+ * preferences across restarts. Mirror the UI preferences into the app data
+ * directory instead, exactly like the model config.
+ */
+function normalizeUiConfig(ui = {}) {
+  const source = ui && typeof ui === "object" ? ui : {};
+  const modules = {};
+  if (source.modules && typeof source.modules === "object" && !Array.isArray(source.modules)) {
+    for (const [key, value] of Object.entries(source.modules)) {
+      if (/^[a-z][a-z0-9-]*$/.test(key) && typeof value === "boolean") modules[key] = value;
+    }
+  }
+  return {
+    layoutMode: ["single", "nav"].includes(source.layoutMode) ? source.layoutMode : "single",
+    themeMode: ["system", "light", "dark"].includes(source.themeMode) ? source.themeMode : "system",
+    activeView: typeof source.activeView === "string" ? source.activeView.slice(0, 40) : "capture",
+    modules,
+  };
+}
+
+function readUiConfig() {
+  fs.mkdirSync(dataDir(), { recursive: true });
+  // An empty object means "never saved yet": the renderer must keep its own
+  // localStorage defaults instead of forcing single-page mode on first run.
+  if (!fs.existsSync(uiConfigFile())) return {};
+  try {
+    return normalizeUiConfig(JSON.parse(fs.readFileSync(uiConfigFile(), "utf8") || "{}"));
+  } catch (error) {
+    console.error("Failed to read UI config", error);
+    recordMainLog("error", "配置读取", "读取界面偏好失败", error);
+    return {};
+  }
+}
+
+function writeUiConfig(ui = {}) {
+  fs.mkdirSync(dataDir(), { recursive: true });
+  const saved = normalizeUiConfig(ui);
+  const target = uiConfigFile();
+  // Write-then-rename keeps a half-written file out of the next startup.
+  const temporary = `${target}.tmp`;
+  fs.writeFileSync(temporary, JSON.stringify(saved, null, 2), "utf8");
+  fs.renameSync(temporary, target);
   return saved;
 }
 
@@ -975,12 +1026,21 @@ async function handleApi(request, response, url) {
         ok: true,
         store: "desktop-file",
         desktop: true,
+        version: app.getVersion(),
         dataDir: dataDir(),
         config,
+        ui: readUiConfig(),
         modelConfigured: isModelConfigured(config),
         memosConfigured: false,
         researchSupported: true,
       });
+    }
+    if (request.method === "GET" && url.pathname === "/api/ui") {
+      return sendJson(response, { ui: readUiConfig() });
+    }
+    if (request.method === "POST" && url.pathname === "/api/ui") {
+      const body = await readBody(request);
+      return sendJson(response, { ui: writeUiConfig(body.ui || body) });
     }
     if (request.method === "GET" && url.pathname === "/api/config") {
       return sendJson(response, { config: readConfig() });

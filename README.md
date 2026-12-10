@@ -35,6 +35,7 @@ IdeaHub is designed for private personal knowledge work. Data stays on the local
 - **Self-contained Android APK**: package it and hand it to someone else — no server, no account; each person's data stays on their own phone and they add their own API key.
 - **PWA support**: install from supported browsers and use quick links such as `/?focus=capture`.
 - **Desktop app**: Electron wrapper with a local-only server and a Quit button that stops the app process.
+- **Update check**: compare the running version with the newest GitHub Release from **Settings → 关于与更新**, and open the release download page when a newer version exists.
 - **Import/export**: move data with a JSON migration package; API keys are not included in exports.
 
 ## Module Toggles
@@ -51,7 +52,17 @@ Every top-level feature is an independent module that can be shown or hidden fro
 | 分类看板 (Board) | Browse all records by category and status |
 | 运行日志 (Logs) | Inspect runtime and error logs |
 
-Hiding a module removes its navigation entry and hides the matching section. If you are currently viewing a module you just hid, the app returns to Capture. The choice is stored in your browser (`ideahub.ui.v1` in `localStorage`), so it does not affect other devices and never modifies or deletes data — re-enable it any time. Capture is always kept as the application entry point so you cannot lock yourself out.
+Hiding a module removes its navigation entry and hides the matching section. If you are currently viewing a module you just hid, the app returns to Capture. The choice is stored locally (`ideahub.ui.v1` in `localStorage`; the desktop app also mirrors it to `ui.json` in its data directory so it survives restarts), so it does not affect other devices and never modifies or deletes data — re-enable it any time. Capture is always kept as the application entry point so you cannot lock yourself out.
+
+## Check for Updates
+
+IdeaHub ships as downloadable desktop folders and an Android APK, so an update means downloading a newer release instead of silently replacing the app. To compare versions:
+
+1. Open **Settings → 关于与更新**.
+2. The current version is shown next to a **Check for Updates** button.
+3. The app requests `https://api.github.com/repos/water-lrx/ideaHub/releases/latest`, compares that tag (for example `v0.3.9`) with the running version, and either confirms you are up to date or shows the release date, release notes, and a download link.
+
+Only public release metadata is requested — no local content, API keys, or usage data are uploaded. The desktop version comes from `app.getVersion()`, the Android version from the `app-version` meta tag injected by `npm run build:www`, and browser builds read the same meta tag directly. The check is manual and needs a working connection; when GitHub is offline or rate limiting, the dialog says so and links to the Releases page for a manual download.
 
 ## Privacy Model
 
@@ -118,7 +129,7 @@ Desktop data locations:
 - Windows: `%APPDATA%\IdeaHub\data\items.json`
 - Linux: `~/.config/IdeaHub/data/items.json`
 
-The same directory contains `staged.json`, `research.json`, `config.json`, and `logs.json` for the buffer, research radar, model settings, and local logs.
+The same directory contains `staged.json`, `research.json`, `config.json`, `ui.json`, and `logs.json` for the buffer, research radar, model settings, interface preferences, and local logs.
 
 ## Research Radar
 
@@ -406,6 +417,8 @@ The Python server exposes:
 `GET /api/research` verifies that each indexed file still exists before responding, so vanished files are reported as `missing` immediately instead of occupying the pending queue.
 
 `POST /api/research/clear` accepts `{"scope": "missing" | "pending" | "analyzed" | "failed" | "all"}`, defaults to `missing`, and returns `{"research": ..., "removed": n, "scope": ...}`.
+
+The Electron shell serves the same endpoints from its own local server and also persists interface preferences through `GET /api/ui` and `POST /api/ui`, which read and write `ui.json`. Its `GET /api/health` response additionally reports `version` (from `app.getVersion()`) and the saved `ui` object, which the frontend uses to restore layout mode, theme, and module visibility before the first render. The Python server reports `version` from `package.json` when that file is present.
 
 ## Project Structure
 

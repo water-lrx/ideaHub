@@ -61,6 +61,17 @@ def env(name, default=""):
     return os.environ.get(name, default).strip()
 
 
+def app_version():
+    """Read package.json when present (dev checkouts). Container images ship
+    without it, and the front-end then falls back to the version baked into
+    index.html."""
+    try:
+        with (ROOT / "package.json").open("r", encoding="utf-8") as handle:
+            return str(json.load(handle).get("version") or "").strip()
+    except (OSError, ValueError):
+        return ""
+
+
 def read_json_body(handler):
     length = int(handler.headers.get("Content-Length") or "0")
     if length == 0:
@@ -1014,6 +1025,7 @@ class Handler(BaseHTTPRequestHandler):
                 {
                     "ok": True,
                     "store": active_store().name,
+                    "version": app_version(),
                     "memosConfigured": bool(env("MEMOS_BASE_URL") and env("MEMOS_ACCESS_TOKEN")),
                     "modelConfigured": bool(cfg["baseUrl"] and cfg["model"] and (cfg["apiKey"] or not defaults["requiresKey"])),
                     "modelProvider": cfg["provider"],
